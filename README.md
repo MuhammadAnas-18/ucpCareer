@@ -32,9 +32,11 @@ password supplied directly — there's nothing for the new admin to click or con
 2. **Environment variables** — create `.env.local` (gitignored):
    ```bash
    NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
-   SUPABASE_SERVICE_ROLE_KEY=<service role key>   # server-only, never exposed to the client
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key>
+   SUPABASE_SECRET_KEY=<secret key>   # server-only, never exposed to the client
    ```
+   (Supabase's current dashboard calls these "publishable" and "secret" keys — same
+   roles as the older "anon" and "service_role" keys, just renamed.)
 
 3. **Supabase Auth setting (required)** — in the Supabase dashboard, go to
    **Authentication → Providers → Email** and turn **off** "Confirm email". Email

@@ -7,7 +7,7 @@
 // Run after `supabase db push`:
 //   node scripts/seed-admin.mjs --email muhammad.anas01@ucp.edu.pk --password '<choose one>' --name "Muhammad Anas"
 //
-// Reads NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY from .env.local
+// Reads NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SECRET_KEY from .env.local
 // (or the environment, which takes precedence).
 
 import { readFileSync, existsSync } from "node:fs";
@@ -51,11 +51,11 @@ const password = args.password ?? process.env.ADMIN_PASSWORD;
 const fullName = args.name ?? process.env.ADMIN_FULL_NAME ?? "Admin";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const secretKey = process.env.SUPABASE_SECRET_KEY;
 
-if (!url || !serviceRoleKey) {
+if (!url || !secretKey) {
   console.error(
-    "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY (checked .env.local and the environment)."
+    "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SECRET_KEY (checked .env.local and the environment)."
   );
   process.exit(1);
 }
@@ -70,7 +70,7 @@ if (password.length < 8) {
   process.exit(1);
 }
 
-const supabase = createClient(url, serviceRoleKey, {
+const supabase = createClient(url, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
