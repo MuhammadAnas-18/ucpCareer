@@ -1,36 +1,113 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# UCP CSO Job Portal
 
-## Getting Started
+A job portal MVP for the University of Central Punjab's Career Services Office.
 
-First, run the development server:
+- **Frontend:** Next.js 15 (App Router, TypeScript, Tailwind CSS)
+- **Backend:** Supabase (Postgres, Auth, Storage, RLS, Edge Functions)
+- **AI orchestration:** n8n → Groq `llama-3.3-70b-versatile`
+- **Deploy:** Vercel (Next.js) + Supabase (managed)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Admin accounts — no magic links, no invites
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Admin accounts are never created through public sign-up, magic links, or email invite
+flows. There are exactly two ways an admin account comes into existence, and both set a
+real password up front:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **`scripts/seed-admin.mjs`** — a one-off script (run once, using the service-role key)
+   that creates the first admin account, `muhammad.anas01@ucp.edu.pk`, with a password you
+   choose.
+2. **`/admin/admins`** — once at least one admin exists, they can create more admins
+   in-app: full name, email, password. The account is usable immediately.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Both paths call Supabase's `auth.admin.createUser()` with `email_confirm: true` and the
+password supplied directly — there's nothing for the new admin to click or confirm.
 
-## Learn More
+## Setup
 
-To learn more about Next.js, take a look at the following resources:
+1. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+2. **Environment variables** — create `.env.local` (gitignored):
+   ```bash
+   NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+   SUPABASE_SERVICE_ROLE_KEY=<service role key>   # server-only, never exposed to the client
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+3. **Supabase Auth setting (required)** — in the Supabase dashboard, go to
+   **Authentication → Providers → Email** and turn **off** "Confirm email". Email
+   verification is out of scope for this MVP (see `TODO.md`), and student/employer
+   sign-up needs an active session immediately after `auth.signUp()` — with email
+   confirmation on, Supabase withholds the session until the (unimplemented) confirmation
+   step completes.
 
-## Deploy on Vercel
+4. **Push the schema**
+   ```bash
+   supabase login
+   supabase link --project-ref <project-ref>
+   supabase db push
+   ```
+   This creates all tables, RLS policies, triggers, the `resumes` storage bucket and its
+   policies, and seeds the faculties list.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+5. **Create the first admin**
+   ```bash
+   node scripts/seed-admin.mjs --email muhammad.anas01@ucp.edu.pk --password '<choose a password>' --name "Muhammad Anas"
+   ```
+   Sign in at `/login` with that password. From there, use `/admin/admins` to create any
+   further admin accounts.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+6. **Deploy the Edge Functions and set their secrets**
+   ```bash
+   supabase functions deploy score-resume
+   supabase functions deploy chat-proxy
+   supabase secrets set N8N_ATS_WEBHOOK_URL=<url> N8N_CHAT_WEBHOOK_URL=<url>
+   ```
+
+7. **Run the app**
+   ```bash
+   npm run dev
+   ```
+
+## n8n workflows
+
+Two workflows, both calling Groq's `llama-3.3-70b-versatile` at
+`https://api.groq.com/openai/v1/chat/completions` with `Authorization: Bearer <GROQ_API_KEY>`:
+
+- **`POST /ats-score`** — `Webhook (multipart)` → `Extract from File` (PDF → text) →
+  `HTTP Request` to Groq (temperature 0, `response_format: json_object`) → `Set` parses
+  the JSON → `Respond to Webhook`.
+- **`POST /jobs-chat`** — `Webhook` (JSON `{message, session_id, jobs_text}`) →
+  `HTTP Request` to Groq (temperature 0.3) → `Set` extracts `reply` → `Respond to
+  Webhook`.
+
+The chatbot workflow never calls back into Supabase — `chat-proxy` assembles `jobs_text`
+server-side and passes it in, scoped to approved + currently-open postings.
+
+## Data model & security notes
+
+- Every table has RLS enabled; see `supabase/migrations/00000000000000_init.sql` for the
+  full set of policies.
+- **Role escalation is blocked at the database level**, not just by RLS shape: a
+  `before update` trigger on `profiles` (`prevent_role_escalation`) rejects any `role`
+  change unless the request comes in on the service-role key. Without this, "user
+  updates own row" would otherwise let a student flip their own role to `admin`.
+- New `auth.users` rows get a `profiles` row via the `handle_new_user` trigger, which
+  clamps the role from sign-up metadata to `student`/`employer` only — `role: 'admin'` in
+  sign-up metadata is silently downgraded to `student`. Admin promotion always happens as
+  a separate, explicit service-role `UPDATE` after the account is created.
+- Resumes live in the private `resumes` bucket, path `{student_id}/{application_id}.pdf`.
+  Employers can only read resumes for applications to their own approved jobs; admins can
+  read all; students can only read/write their own folder.
+
+## Project structure
+
+- `app/` — Next.js App Router pages, grouped by role (`(student)`, `employer/`, `admin/`)
+- `app/actions/` — Server Actions (auth, jobs, applications, admin)
+- `lib/supabase/` — `client.ts` (browser), `server.ts` (RLS-scoped server client),
+  `service.ts` (service-role client — server-only, privileged)
+- `supabase/migrations/` — the single init migration (schema + RLS + triggers + seed data)
+- `supabase/functions/` — `score-resume` and `chat-proxy` Edge Functions
+- `scripts/seed-admin.mjs` — one-off initial admin creation script

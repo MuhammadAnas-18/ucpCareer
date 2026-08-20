@@ -1,0 +1,109 @@
+import { createClient } from "@/lib/supabase/server";
+
+type ApplicationRow = {
+  id: number;
+  ats_score: number | null;
+  applied_at: string;
+  resume_path: string;
+  profiles: { full_name: string | null } | null;
+  job_postings: { title: string } | null;
+};
+
+export default async function AdminApplicationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ job?: string }>;
+}) {
+  const { job } = await searchParams;
+  const supabase = await createClient();
+
+  const { data: jobs } = await supabase
+    .from("job_postings")
+    .select("id, title")
+    .order("created_at", { ascending: false });
+
+  let query = supabase
+    .from("applications")
+    .select("id, ats_score, applied_at, resume_path, profiles(full_name), job_postings(title)")
+    .order("applied_at", { ascending: false });
+
+  if (job) query = query.eq("job_posting_id", job);
+
+  const { data: applications } = await query.returns<ApplicationRow[]>();
+
+  const withUrls = await Promise.all(
+    (applications ?? []).map(async (app) => {
+      const { data: signed } = await supabase.storage
+        .from("resumes")
+        .createSignedUrl(app.resume_path, 60 * 5);
+      return { ...app, resumeUrl: signed?.signedUrl ?? null };
+    })
+  );
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold">Applications</h1>
+
+      <form className="flex gap-3" method="get">
+        <select
+          name="job"
+          defaultValue={job ?? ""}
+          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+        >
+          <option value="">All jobs</option>
+          {(jobs ?? []).map((j) => (
+            <option key={j.id} value={j.id}>
+              {j.title}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+        >
+          Filter
+        </button>
+      </form>
+
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="px-4 py-3">Student</th>
+              <th className="px-4 py-3">Job</th>
+              <th className="px-4 py-3">Applied</th>
+              <th className="px-4 py-3">ATS score</th>
+              <th className="px-4 py-3">Resume</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {withUrls.map((app) => (
+              <tr key={app.id}>
+                <td className="px-4 py-3 font-medium">{app.profiles?.full_name ?? "—"}</td>
+                <td className="px-4 py-3 text-slate-600">{app.job_postings?.title}</td>
+                <td className="px-4 py-3">{new Date(app.applied_at).toLocaleDateString()}</td>
+                <td className="px-4 py-3">{app.ats_score ?? "—"}</td>
+                <td className="px-4 py-3">
+                  {app.resumeUrl ? (
+                    <a href={app.resumeUrl} target="_blank" rel="noreferrer" className="font-medium underline">
+                      Download
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              </tr>
+            ))}
+            {withUrls.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                  No applications found.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

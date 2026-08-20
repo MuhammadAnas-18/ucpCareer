@@ -1,0 +1,8 @@
+# Supabase CLI project config. Fill in project_id after `supabase link`.
+project_id = "ucp-cso-job-portal"
+
+[functions.score-resume]
+verify_jwt = true
+
+[functions.chat-proxy]
+verify_jwt = true
