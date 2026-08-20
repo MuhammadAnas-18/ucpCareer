@@ -1,11 +1,12 @@
 // chat-proxy — assembles the current approved+active jobs list server-side
-// and forwards the student's chat message to the n8n jobs-chatbot workflow,
+// and forwards the caller's chat message to the n8n jobs-chatbot workflow,
 // so the n8n webhook URL never reaches the browser and the bot can only see
 // jobs the caller is actually allowed to see (RLS applies to the query
 // below using the caller's own JWT — never the service-role key here).
 //
 // Input: JSON { message }
-// Auth: required, caller must be a 'student'.
+// Auth: required, caller must be a 'student' or 'admin' (employers are
+// scoped to their own postings elsewhere and don't get the chat widget).
 // Output: { reply }
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -53,7 +54,9 @@ Deno.serve(async (req) => {
       .select("role, faculty_id")
       .eq("id", user.id)
       .single();
-    if (profile?.role !== "student") return json({ error: "Forbidden" }, 403);
+    if (profile?.role !== "student" && profile?.role !== "admin") {
+      return json({ error: "Forbidden" }, 403);
+    }
 
     const body = await req.json().catch(() => null);
     const message = body?.message;
