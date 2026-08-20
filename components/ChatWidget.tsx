@@ -1,10 +1,31 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import { createClient } from "@/lib/supabase/client";
 import { edgeFunctionUrl } from "@/lib/edge-functions";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
+
+// The AI agent responds in Markdown (headings, bold, bullet lists). Render
+// it properly instead of showing raw ** and ### characters — compact
+// overrides keep it readable inside a narrow chat bubble.
+const markdownComponents: Components = {
+  p: (props) => <p className="mb-2 last:mb-0" {...props} />,
+  strong: (props) => <strong className="font-semibold" {...props} />,
+  em: (props) => <em className="italic" {...props} />,
+  ul: (props) => <ul className="mb-2 ml-4 list-disc space-y-1 last:mb-0" {...props} />,
+  ol: (props) => <ol className="mb-2 ml-4 list-decimal space-y-1 last:mb-0" {...props} />,
+  li: (props) => <li {...props} />,
+  h1: (props) => <p className="mb-1 mt-2 font-semibold first:mt-0" {...props} />,
+  h2: (props) => <p className="mb-1 mt-2 font-semibold first:mt-0" {...props} />,
+  h3: (props) => <p className="mb-1 mt-2 font-semibold first:mt-0" {...props} />,
+  a: (props) => (
+    <a className="underline underline-offset-2" target="_blank" rel="noreferrer" {...props} />
+  ),
+  code: (props) => <code className="rounded bg-black/10 px-1 py-0.5 text-xs" {...props} />,
+  hr: () => <hr className="my-2 border-slate-300/60" />,
+};
 
 export function ChatWidget() {
   const [open, setOpen] = useState(false);
@@ -79,7 +100,11 @@ export function ChatWidget() {
                     : "bg-slate-100 text-slate-800"
                 }`}
               >
-                {m.content}
+                {m.role === "assistant" ? (
+                  <ReactMarkdown components={markdownComponents}>{m.content}</ReactMarkdown>
+                ) : (
+                  m.content
+                )}
               </div>
             ))}
             {error && <p className="text-xs text-red-600">{error}</p>}
