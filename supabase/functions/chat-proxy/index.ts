@@ -83,17 +83,36 @@ Deno.serve(async (req) => {
     const webhookUrl = Deno.env.get("N8N_CHAT_WEBHOOK_URL");
     if (!webhookUrl) return json({ error: "Chat service is not configured" }, 500);
 
+    // The n8n workflow uses a Chat Trigger node, which reserves `chatInput`
+    // and `sessionId` (camelCase) as its special-cased fields rather than
+    // the plain `message`/`session_id` a generic Webhook node would expect.
+    // `jobs_text` rides along as an ordinary extra field — n8n passes
+    // unrecognized body fields straight through to $json for downstream
+    // nodes to read.
     const n8nRes = await fetch(webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, session_id: `user-${user.id}`, jobs_text: jobsText }),
+      body: JSON.stringify({
+        action: "sendMessage",
+        chatInput: message,
+        sessionId: `user-${user.id}`,
+        jobs_text: jobsText,
+      }),
     });
     if (!n8nRes.ok) {
       return json({ error: `Chat service returned ${n8nRes.status}` }, 502);
     }
 
     const data = await n8nRes.json();
-    return json({ reply: data.reply }, 200);
+    // Tolerate whichever field name the workflow's final node ends up
+    // producing (reply per the brief; output/text are common
+    // LangChain-node defaults).
+    const reply = data.reply ?? data.output ?? data.text;
+    if (typeof reply !== "string") {
+      console.error("chat-proxy: unrecognized n8n response shape:", data);
+      return json({ error: "Chat service returned an unexpected response" }, 502);
+    }
+    return json({ reply }, 200);
   } catch (err) {
     console.error("chat-proxy error:", err);
     return json({ error: "Internal error" }, 500);

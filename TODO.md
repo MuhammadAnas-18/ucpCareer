@@ -23,3 +23,8 @@ Per the build brief, these were explicitly deferred:
 - `/admin/jobs` "Deactivate" reuses the `rejected` status (there's no separate `inactive`
   state in the schema) — functionally correct (pulls the job off `/jobs`) but
   indistinguishable from a rejected-at-review posting in the data itself.
+- The jobs-chat n8n workflow uses Google Gemini (`@n8n/n8n-nodes-langchain` Agent +
+  Gemini Chat Model), not Groq's `llama-3.3-70b-versatile` as the brief's "fixed" stack
+  specifies — a deliberate choice, keeping the already-configured Gemini credential.
+  `GROQ_API_KEY` is unused as a result. The ATS-scoring workflow still needs to be built
+  separately (n8n `/ats-score` webhook) and can use either provider.
