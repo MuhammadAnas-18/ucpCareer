@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { StatusPill } from "@/components/StatusPill";
-import type { Faculty } from "@/lib/types";
 
 type JobRow = {
   id: number;
@@ -17,34 +16,10 @@ type JobRow = {
 export default async function JobsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ faculty?: string; type?: string; q?: string }>;
+  searchParams: Promise<{ type?: string; q?: string }>;
 }) {
-  const { faculty, type, q } = await searchParams;
+  const { type, q } = await searchParams;
   const supabase = await createClient();
-
-  const { data: faculties } = await supabase.from("faculties").select("id, name").order("name");
-
-  // Default view (no ?faculty= at all, e.g. first visit from the nav) is
-  // scoped to the student's own faculty plus faculty-agnostic postings —
-  // showing every faculty's jobs mixed together by default buries the
-  // relevant ones. Explicitly picking "All faculties" (?faculty= empty
-  // string, which every dropdown submit sends) or a specific faculty both
-  // override that default; RLS still allows browsing anything regardless,
-  // this is just a smarter starting point, not a restriction.
-  let effectiveFaculty = faculty;
-  let defaultedToOwnFaculty = false;
-  if (effectiveFaculty === undefined) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const { data: profile } = user
-      ? await supabase.from("profiles").select("faculty_id").eq("id", user.id).single()
-      : { data: null };
-    if (profile?.faculty_id) {
-      effectiveFaculty = String(profile.faculty_id);
-      defaultedToOwnFaculty = true;
-    }
-  }
 
   const today = new Date().toISOString().slice(0, 10);
   let query = supabase
@@ -55,14 +30,11 @@ export default async function JobsPage({
     .gte("end_date", today)
     .order("created_at", { ascending: false });
 
-  // A selected faculty always includes faculty-agnostic (faculty_id IS
-  // NULL) postings too — those are relevant to everyone by definition.
-  // effectiveFaculty can come straight from the URL; .or() takes a raw
-  // PostgREST filter string (unlike .eq(), it isn't parameterized), so
-  // validate it's actually a bare integer before interpolating it in.
-  if (effectiveFaculty && /^\d+$/.test(effectiveFaculty)) {
-    query = query.or(`faculty_id.eq.${effectiveFaculty},faculty_id.is.null`);
-  }
+  // No faculty filter here by choice — a student only ever sees their own
+  // faculty's postings plus faculty-agnostic ones, enforced by RLS
+  // (job_postings' select policy), not by this query. There's nothing to
+  // toggle: it's not a default that can be widened, it's the actual
+  // visibility boundary, so there's no faculty picker in the UI below.
   if (type) query = query.eq("job_type", type);
   if (q) query = query.ilike("title", `%${q}%`);
 
@@ -72,13 +44,10 @@ export default async function JobsPage({
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold">Open jobs &amp; internships</h1>
-        <p className="text-sm text-slate-600">Approved postings currently accepting applications.</p>
-        {defaultedToOwnFaculty && (
-          <p className="mt-1 text-xs text-slate-500">
-            Showing your faculty plus open-to-all postings by default — switch to &quot;All
-            faculties&quot; below to see everything.
-          </p>
-        )}
+        <p className="text-sm text-slate-600">
+          Approved postings for your faculty (plus ones open to all faculties) currently accepting
+          applications.
+        </p>
       </div>
 
       <form className="flex flex-wrap gap-3 rounded-lg border border-slate-200 bg-white p-4" method="get">
@@ -89,18 +58,6 @@ export default async function JobsPage({
           placeholder="Search by title…"
           className="min-w-[200px] flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
         />
-        <select
-          name="faculty"
-          defaultValue={effectiveFaculty ?? ""}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-        >
-          <option value="">All faculties</option>
-          {((faculties as Faculty[]) ?? []).map((f) => (
-            <option key={f.id} value={String(f.id)}>
-              {f.name}
-            </option>
-          ))}
-        </select>
         <select
           name="type"
           defaultValue={type ?? ""}
