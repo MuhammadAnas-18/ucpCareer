@@ -51,6 +51,9 @@ export type Application = {
   job_posting_id: number;
   resume_path: string;
   ats_score: number | null;
+  matched_keywords: string[] | null;
+  missing_keywords: string[] | null;
+  ats_suggestions: string[] | null;
   applied_at: string;
 };
 

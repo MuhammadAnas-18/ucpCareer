@@ -1,8 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
+import { AtsFeedback } from "@/components/AtsFeedback";
 
 type ApplicationRow = {
   id: number;
   ats_score: number | null;
+  matched_keywords: string[] | null;
+  missing_keywords: string[] | null;
+  ats_suggestions: string[] | null;
   applied_at: string;
   resume_path: string;
   profiles: { full_name: string | null } | null;
@@ -24,7 +28,9 @@ export default async function AdminApplicationsPage({
 
   let query = supabase
     .from("applications")
-    .select("id, ats_score, applied_at, resume_path, profiles(full_name), job_postings(title)")
+    .select(
+      "id, ats_score, matched_keywords, missing_keywords, ats_suggestions, applied_at, resume_path, profiles(full_name), job_postings(title)"
+    )
     .order("applied_at", { ascending: false });
 
   if (job) query = query.eq("job_posting_id", job);
@@ -82,7 +88,14 @@ export default async function AdminApplicationsPage({
                 <td className="px-4 py-3 font-medium">{app.profiles?.full_name ?? "—"}</td>
                 <td className="px-4 py-3 text-slate-600">{app.job_postings?.title}</td>
                 <td className="px-4 py-3">{new Date(app.applied_at).toLocaleDateString()}</td>
-                <td className="px-4 py-3">{app.ats_score ?? "—"}</td>
+                <td className="px-4 py-3">
+                  <AtsFeedback
+                    score={app.ats_score}
+                    matched={app.matched_keywords}
+                    missing={app.missing_keywords}
+                    suggestions={app.ats_suggestions}
+                  />
+                </td>
                 <td className="px-4 py-3">
                   {app.resumeUrl ? (
                     <a href={app.resumeUrl} target="_blank" rel="noreferrer" className="font-medium underline">

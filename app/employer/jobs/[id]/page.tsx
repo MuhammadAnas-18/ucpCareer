@@ -1,10 +1,14 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { StatusPill } from "@/components/StatusPill";
+import { AtsFeedback } from "@/components/AtsFeedback";
 
 type ApplicantRow = {
   id: number;
   ats_score: number | null;
+  matched_keywords: string[] | null;
+  missing_keywords: string[] | null;
+  ats_suggestions: string[] | null;
   applied_at: string;
   resume_path: string;
   profiles: { full_name: string | null } | null;
@@ -37,7 +41,9 @@ export default async function EmployerJobApplicantsPage({
 
   const { data: applications } = await supabase
     .from("applications")
-    .select("id, ats_score, applied_at, resume_path, profiles(full_name)")
+    .select(
+      "id, ats_score, matched_keywords, missing_keywords, ats_suggestions, applied_at, resume_path, profiles(full_name)"
+    )
     .eq("job_posting_id", id)
     .order("applied_at", { ascending: false })
     .returns<ApplicantRow[]>();
@@ -76,7 +82,14 @@ export default async function EmployerJobApplicantsPage({
               <tr key={app.id}>
                 <td className="px-4 py-3 font-medium">{app.profiles?.full_name ?? "—"}</td>
                 <td className="px-4 py-3">{new Date(app.applied_at).toLocaleDateString()}</td>
-                <td className="px-4 py-3">{app.ats_score ?? "—"}</td>
+                <td className="px-4 py-3">
+                  <AtsFeedback
+                    score={app.ats_score}
+                    matched={app.matched_keywords}
+                    missing={app.missing_keywords}
+                    suggestions={app.ats_suggestions}
+                  />
+                </td>
                 <td className="px-4 py-3">
                   {app.resumeUrl ? (
                     <a href={app.resumeUrl} target="_blank" rel="noreferrer" className="font-medium underline">
