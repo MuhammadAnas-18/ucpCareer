@@ -96,7 +96,7 @@ export default async function JobsPage({
         >
           <option value="">All faculties</option>
           {((faculties as Faculty[]) ?? []).map((f) => (
-            <option key={f.id} value={f.id}>
+            <option key={f.id} value={String(f.id)}>
               {f.name}
             </option>
           ))}

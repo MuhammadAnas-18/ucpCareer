@@ -61,7 +61,7 @@ export function NewJobForm({ faculties }: { faculties: Faculty[] }) {
           >
             <option value="">All faculties</option>
             {faculties.map((f) => (
-              <option key={f.id} value={f.id}>
+              <option key={f.id} value={String(f.id)}>
                 {f.name}
               </option>
             ))}

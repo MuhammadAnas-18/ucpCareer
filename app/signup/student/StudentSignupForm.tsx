@@ -53,7 +53,7 @@ export function StudentSignupForm({ faculties }: { faculties: Faculty[] }) {
             Select your faculty
           </option>
           {faculties.map((f) => (
-            <option key={f.id} value={f.id}>
+            <option key={f.id} value={String(f.id)}>
               {f.name}
             </option>
           ))}

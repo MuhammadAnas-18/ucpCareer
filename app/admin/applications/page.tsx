@@ -70,7 +70,7 @@ export default async function AdminApplicationsPage({
         >
           <option value="">All jobs</option>
           {(jobs ?? []).map((j) => (
-            <option key={j.id} value={j.id}>
+            <option key={j.id} value={String(j.id)}>
               {j.title}
             </option>
           ))}
