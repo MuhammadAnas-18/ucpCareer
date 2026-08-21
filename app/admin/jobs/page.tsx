@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { StatusPill } from "@/components/StatusPill";
 import { updateJobStatusAction } from "@/app/actions/admin";
@@ -47,6 +48,12 @@ export default async function AdminJobsPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">
+                    <Link
+                      href={`/admin/jobs/${job.id}`}
+                      className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      View
+                    </Link>
                     <form action={updateJobStatusAction.bind(null, job.id, "approved")}>
                       <button
                         type="submit"
