@@ -24,6 +24,28 @@ export default async function JobsPage({
 
   const { data: faculties } = await supabase.from("faculties").select("id, name").order("name");
 
+  // Default view (no ?faculty= at all, e.g. first visit from the nav) is
+  // scoped to the student's own faculty plus faculty-agnostic postings —
+  // showing every faculty's jobs mixed together by default buries the
+  // relevant ones. Explicitly picking "All faculties" (?faculty= empty
+  // string, which every dropdown submit sends) or a specific faculty both
+  // override that default; RLS still allows browsing anything regardless,
+  // this is just a smarter starting point, not a restriction.
+  let effectiveFaculty = faculty;
+  let defaultedToOwnFaculty = false;
+  if (effectiveFaculty === undefined) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const { data: profile } = user
+      ? await supabase.from("profiles").select("faculty_id").eq("id", user.id).single()
+      : { data: null };
+    if (profile?.faculty_id) {
+      effectiveFaculty = String(profile.faculty_id);
+      defaultedToOwnFaculty = true;
+    }
+  }
+
   const today = new Date().toISOString().slice(0, 10);
   let query = supabase
     .from("job_postings")
@@ -33,7 +55,14 @@ export default async function JobsPage({
     .gte("end_date", today)
     .order("created_at", { ascending: false });
 
-  if (faculty) query = query.eq("faculty_id", faculty);
+  // A selected faculty always includes faculty-agnostic (faculty_id IS
+  // NULL) postings too — those are relevant to everyone by definition.
+  // effectiveFaculty can come straight from the URL; .or() takes a raw
+  // PostgREST filter string (unlike .eq(), it isn't parameterized), so
+  // validate it's actually a bare integer before interpolating it in.
+  if (effectiveFaculty && /^\d+$/.test(effectiveFaculty)) {
+    query = query.or(`faculty_id.eq.${effectiveFaculty},faculty_id.is.null`);
+  }
   if (type) query = query.eq("job_type", type);
   if (q) query = query.ilike("title", `%${q}%`);
 
@@ -44,6 +73,12 @@ export default async function JobsPage({
       <div>
         <h1 className="text-2xl font-semibold">Open jobs &amp; internships</h1>
         <p className="text-sm text-slate-600">Approved postings currently accepting applications.</p>
+        {defaultedToOwnFaculty && (
+          <p className="mt-1 text-xs text-slate-500">
+            Showing your faculty plus open-to-all postings by default — switch to &quot;All
+            faculties&quot; below to see everything.
+          </p>
+        )}
       </div>
 
       <form className="flex flex-wrap gap-3 rounded-lg border border-slate-200 bg-white p-4" method="get">
@@ -56,7 +91,7 @@ export default async function JobsPage({
         />
         <select
           name="faculty"
-          defaultValue={faculty ?? ""}
+          defaultValue={effectiveFaculty ?? ""}
           className="rounded-md border border-slate-300 px-3 py-2 text-sm"
         >
           <option value="">All faculties</option>
