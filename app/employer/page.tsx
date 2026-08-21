@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { StatusPill } from "@/components/StatusPill";
+import { SearchInput } from "@/components/SearchInput";
 import type { Employer, JobPosting } from "@/lib/types";
 
 const BANNER_COPY: Record<Employer["status"], { tone: string; message: string }> = {
@@ -18,7 +19,12 @@ const BANNER_COPY: Record<Employer["status"], { tone: string; message: string }>
   },
 };
 
-export default async function EmployerDashboardPage() {
+export default async function EmployerDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -41,6 +47,10 @@ export default async function EmployerDashboardPage() {
 
   const banner = employer ? BANNER_COPY[employer.status] : null;
 
+  const filtered = q
+    ? (postings ?? []).filter((job) => job.title.toLowerCase().includes(q.toLowerCase()))
+    : (postings ?? []);
+
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Employer dashboard</h1>
@@ -51,7 +61,7 @@ export default async function EmployerDashboardPage() {
         </div>
       )}
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <h2 className="text-lg font-semibold">My postings</h2>
         {employer?.status === "approved" && (
           <Link
@@ -62,6 +72,16 @@ export default async function EmployerDashboardPage() {
           </Link>
         )}
       </div>
+
+      <form className="flex gap-3" method="get">
+        <SearchInput defaultValue={q} placeholder="Search your postings by title…" />
+        <button
+          type="submit"
+          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+        >
+          Search
+        </button>
+      </form>
 
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
@@ -75,7 +95,7 @@ export default async function EmployerDashboardPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {(postings ?? []).map((job) => (
+            {filtered.map((job) => (
               <tr key={job.id}>
                 <td className="px-4 py-3 font-medium">{job.title}</td>
                 <td className="px-4 py-3 capitalize">{job.job_type}</td>
@@ -90,10 +110,10 @@ export default async function EmployerDashboardPage() {
                 </td>
               </tr>
             ))}
-            {postings?.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
-                  You haven&apos;t posted any jobs yet.
+                  {q ? "No postings match your search." : "You haven't posted any jobs yet."}
                 </td>
               </tr>
             )}

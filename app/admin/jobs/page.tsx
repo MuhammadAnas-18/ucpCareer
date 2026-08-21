@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { StatusPill } from "@/components/StatusPill";
+import { SearchInput } from "@/components/SearchInput";
 import { updateJobStatusAction } from "@/app/actions/admin";
 
 type JobRow = {
@@ -12,7 +13,12 @@ type JobRow = {
   employers: { company_name: string } | null;
 };
 
-export default async function AdminJobsPage() {
+export default async function AdminJobsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
   const supabase = await createClient();
   const { data: jobs } = await supabase
     .from("job_postings")
@@ -20,9 +26,29 @@ export default async function AdminJobsPage() {
     .order("created_at", { ascending: false })
     .returns<JobRow[]>();
 
+  const filtered = q
+    ? (jobs ?? []).filter((j) => {
+        const needle = q.toLowerCase();
+        return (
+          j.title.toLowerCase().includes(needle) ||
+          (j.employers?.company_name ?? "").toLowerCase().includes(needle)
+        );
+      })
+    : (jobs ?? []);
+
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Job postings</h1>
+
+      <form className="flex gap-3" method="get">
+        <SearchInput defaultValue={q} placeholder="Search by title or employer…" />
+        <button
+          type="submit"
+          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+        >
+          Search
+        </button>
+      </form>
 
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
@@ -37,7 +63,7 @@ export default async function AdminJobsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {(jobs ?? []).map((job) => (
+            {filtered.map((job) => (
               <tr key={job.id}>
                 <td className="px-4 py-3 font-medium">{job.title}</td>
                 <td className="px-4 py-3 text-slate-600">{job.employers?.company_name}</td>
@@ -76,10 +102,10 @@ export default async function AdminJobsPage() {
                 </td>
               </tr>
             ))}
-            {jobs?.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
-                  No job postings yet.
+                  {q ? "No job postings match your search." : "No job postings yet."}
                 </td>
               </tr>
             )}

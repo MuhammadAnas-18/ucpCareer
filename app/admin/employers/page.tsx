@@ -1,9 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
 import { StatusPill } from "@/components/StatusPill";
+import { SearchInput } from "@/components/SearchInput";
 import { reviewEmployerAction } from "@/app/actions/admin";
 import type { Employer } from "@/lib/types";
 
-export default async function AdminEmployersPage() {
+export default async function AdminEmployersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
   const supabase = await createClient();
   const { data: employers } = await supabase
     .from("employers")
@@ -11,9 +17,29 @@ export default async function AdminEmployersPage() {
     .order("created_at", { ascending: false })
     .returns<Employer[]>();
 
+  const filtered = q
+    ? (employers ?? []).filter((e) => {
+        const needle = q.toLowerCase();
+        return (
+          e.company_name.toLowerCase().includes(needle) ||
+          (e.contact_person ?? "").toLowerCase().includes(needle)
+        );
+      })
+    : (employers ?? []);
+
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Employer accounts</h1>
+
+      <form className="flex gap-3" method="get">
+        <SearchInput defaultValue={q} placeholder="Search by company or contact name…" />
+        <button
+          type="submit"
+          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+        >
+          Search
+        </button>
+      </form>
 
       <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
@@ -26,7 +52,7 @@ export default async function AdminEmployersPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {(employers ?? []).map((employer) => (
+            {filtered.map((employer) => (
               <tr key={employer.id}>
                 <td className="px-4 py-3 font-medium">
                   {employer.company_name}
@@ -73,10 +99,10 @@ export default async function AdminEmployersPage() {
                 </td>
               </tr>
             ))}
-            {employers?.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
-                  No employer accounts yet.
+                  {q ? "No employers match your search." : "No employer accounts yet."}
                 </td>
               </tr>
             )}

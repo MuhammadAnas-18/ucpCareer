@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { AtsFeedback } from "@/components/AtsFeedback";
+import { SearchInput } from "@/components/SearchInput";
 
 type ApplicationRow = {
   id: number;
@@ -16,9 +17,9 @@ type ApplicationRow = {
 export default async function AdminApplicationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ job?: string }>;
+  searchParams: Promise<{ job?: string; q?: string }>;
 }) {
-  const { job } = await searchParams;
+  const { job, q } = await searchParams;
   const supabase = await createClient();
 
   const { data: jobs } = await supabase
@@ -37,8 +38,18 @@ export default async function AdminApplicationsPage({
 
   const { data: applications } = await query.returns<ApplicationRow[]>();
 
+  const filtered = q
+    ? (applications ?? []).filter((a) => {
+        const needle = q.toLowerCase();
+        return (
+          (a.profiles?.full_name ?? "").toLowerCase().includes(needle) ||
+          (a.job_postings?.title ?? "").toLowerCase().includes(needle)
+        );
+      })
+    : (applications ?? []);
+
   const withUrls = await Promise.all(
-    (applications ?? []).map(async (app) => {
+    filtered.map(async (app) => {
       const { data: signed } = await supabase.storage
         .from("resumes")
         .createSignedUrl(app.resume_path, 60 * 5);
@@ -50,7 +61,8 @@ export default async function AdminApplicationsPage({
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Applications</h1>
 
-      <form className="flex gap-3" method="get">
+      <form className="flex flex-wrap gap-3" method="get">
+        <SearchInput defaultValue={q} placeholder="Search by student or job title…" />
         <select
           name="job"
           defaultValue={job ?? ""}
@@ -110,7 +122,7 @@ export default async function AdminApplicationsPage({
             {withUrls.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
-                  No applications found.
+                  {q || job ? "No applications match your filters." : "No applications found."}
                 </td>
               </tr>
             )}

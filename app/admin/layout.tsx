@@ -12,6 +12,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         fullName={profile.full_name}
         links={[
           { href: "/admin", label: "Dashboard" },
+          { href: "/admin/students", label: "Students" },
           { href: "/admin/employers", label: "Employers" },
           { href: "/admin/jobs", label: "Jobs" },
           { href: "/admin/applications", label: "Applications" },
