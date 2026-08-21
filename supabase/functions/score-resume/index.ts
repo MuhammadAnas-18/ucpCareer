@@ -73,7 +73,18 @@ Deno.serve(async (req) => {
       return json({ error: `ATS service returned ${n8nRes.status}` }, 502);
     }
 
-    const result = await n8nRes.json();
+    const raw = await n8nRes.json();
+    // Tolerate n8n's actual response shape rather than requiring an exact
+    // match: a Basic LLM Chain node's parsed output commonly lands under an
+    // "output" field, and a Respond to Webhook node set to "All Incoming
+    // Items" wraps that in an array.
+    const first = Array.isArray(raw) ? raw[0] : raw;
+    const result = first?.output ?? first;
+
+    if (typeof result?.ats_score !== "number") {
+      console.error("score-resume: unrecognized n8n response shape:", raw);
+      return json({ error: "ATS service returned an unexpected response" }, 502);
+    }
     return json(result, 200);
   } catch (err) {
     console.error("score-resume error:", err);
